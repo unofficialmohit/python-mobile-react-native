@@ -1,0 +1,9 @@
+rules:
+  self-repository:
+    disable: true # wants `$/` in place of `./`, which actionlint doesn't know yet
+  dangerous-triggers:
+    ignore:
+      - retry.yml # only starts jobs again, and uses nothing from the run that triggered it
+  github-env:
+    ignore:
+      - action.yml # the value is a folder of the runner, which nobody outside can choose

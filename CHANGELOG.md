@@ -1,0 +1,9 @@
+# Changelog
+
+## 0.1.0
+
+First version, with python-mobile 0.1.0 and CPython 3.15.3.
+
+- `Python.call`, `Python.module`, `Python.run` and `Python.start`, with types for all values and errors.
+- Python modules from the folder `python` of the app, and packages from its `requirements.txt`, on Android and iOS and
+  without changes to native files.

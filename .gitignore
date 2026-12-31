@@ -1,0 +1,60 @@
+# OS / editors
+.DS_Store
+.idea/
+.vscode/
+*.iml
+*.swp
+
+# Dependencies
+node_modules/
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/sdks
+!.yarn/versions
+.pnp.*
+
+# Build output
+/lib/
+*.tgz
+*.tsbuildinfo
+coverage/
+__pycache__/
+
+# Android
+.gradle/
+.cxx/
+.kotlin/
+android/build/
+example/android/build/
+example/android/app/build/
+local.properties
+*.keystore
+!debug.keystore
+
+# iOS
+Pods/
+vendor/bundle/
+.bundle/
+DerivedData/
+xcuserdata/
+*.xccheckout
+*.xcuserstate
+.xcode.env.local
+example/ios/build/
+example/ios/*.xcworkspace/
+example/ios/Podfile.lock
+
+# python-mobile and Python packages, which `pod install` downloads
+ios/python-mobile/
+ios/python-packages/
+
+# Logs / env
+*.log
+.env
+.env.*
+
+# A copy of python-mobile, which CI makes to test its changes
+.python-mobile/
+.python-mobile-built

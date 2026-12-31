@@ -1,0 +1,129 @@
+# Builds and tests this library whenever python-mobile changes.
+#
+# - A new commit on its branch main: builds with that commit, so that a change that breaks this library shows early.
+# - A new release: builds with it, and opens a pull request that moves this library to it.
+#
+# python-mobile starts this right after a change if it has the secret REACT_NATIVE_TOKEN. The schedule finds
+# everything else, and needs no secret.
+name: python-mobile
+
+on:
+  schedule:
+    - cron: '23,53 * * * *'
+  repository_dispatch:
+    types: [python-mobile]
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Build even if nothing has changed since the last time
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: python-mobile
+
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      commit: ${{ steps.commit.outputs.commit }}
+      build-commit: ${{ inputs.force || steps.built.outputs.cache-hit != 'true' }}
+      release: ${{ steps.release.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Find the newest commit
+        id: commit
+        run: |
+          commit=$(git ls-remote https://github.com/unofficialmohit/python-mobile.git refs/heads/main | cut -f1)
+          [[ "$commit" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::python-mobile can't be reached."; exit 1; }
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+      - name: See whether it was built before
+        id: built
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .python-mobile-built
+          key: python-mobile-built-${{ steps.commit.outputs.commit }}
+          lookup-only: true
+      - name: Look for a new release
+        id: release
+        run: |
+          version=$(node scripts/update-python-mobile.js)
+          # an open pull request, or a closed one, means that somebody knows about this version
+          if [[ -n "$version" ]] && git ls-remote --exit-code origin "refs/heads/python-mobile-$version" > /dev/null; then
+            echo "::notice::python-mobile $version has a branch already."
+            version=""
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  commit:
+    needs: look
+    if: needs.look.outputs.build-commit == 'true'
+    uses: ./.github/workflows/checks.yml
+    with:
+      python-mobile-ref: ${{ needs.look.outputs.commit }}
+
+  # After a failure the same commit isn't built every half hour either. The failed run stays visible under Actions
+  remember:
+    needs: [look, commit]
+    if: always() && needs.look.outputs.build-commit == 'true' && needs.commit.result != 'cancelled'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "$COMMIT" > .python-mobile-built
+        env:
+          COMMIT: ${{ needs.look.outputs.commit }}
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .python-mobile-built
+          key: python-mobile-built-${{ needs.look.outputs.commit }}
+
+  release:
+    needs: look
+    if: needs.look.outputs.release != ''
+    uses: ./.github/workflows/checks.yml
+    with:
+      python-mobile-version: ${{ needs.look.outputs.release }}
+
+  # Also if the checks have failed, because then somebody has to look at it
+  propose:
+    needs: [look, release]
+    if: always() && needs.look.outputs.release != '' && needs.release.result != 'cancelled'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.look.outputs.release }}
+      RESULT: ${{ needs.release.result }}
+      RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: node scripts/update-python-mobile.js "$VERSION"
+      - name: Open a pull request
+        run: |
+          gh auth setup-git
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch --create "python-mobile-$VERSION"
+          git commit --quiet --message "Update python-mobile to $VERSION" python-mobile.json
+          git push origin "python-mobile-$VERSION"
+          gh pr create --base main --head "python-mobile-$VERSION" --title "Update python-mobile to $VERSION" \
+            --body "Android and iOS were built and tested with this version. Result: **$RESULT**, see $RUN"

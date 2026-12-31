@@ -1,0 +1,29 @@
+name: Use a commit of python-mobile
+description: Builds what an app needs from python-mobile, for changes that aren't released yet.
+inputs:
+  ref:
+    description: The commit
+    required: true
+  platform:
+    description: android or ios
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        repository: unofficialmohit/python-mobile
+        ref: ${{ inputs.ref }}
+        path: .python-mobile
+        persist-credentials: false
+    # For iOS, only the sources come from the commit. Compiling Python takes hours, so that is the released one.
+    - if: inputs.platform == 'android'
+      uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+    - if: inputs.platform == 'android'
+      run: |
+        uv sync --locked --all-packages
+        uv run --no-sync python-mobile-tools build-android
+      shell: bash
+      working-directory: .python-mobile
+    - run: echo "PYTHON_MOBILE_DIR=$GITHUB_WORKSPACE/.python-mobile" >> "$GITHUB_ENV"
+      shell: bash

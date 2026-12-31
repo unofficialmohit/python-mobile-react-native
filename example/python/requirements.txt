@@ -1,0 +1,4 @@
+# One package for each kind: only Python, compiled by python-mobile, and one that needs others.
+pyyaml
+orjson
+requests
