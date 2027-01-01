@@ -3,8 +3,7 @@
 /**
  * Downloads what an iOS app needs, during `pod install` or `npx react-native spm`:
  *
- * - `python-mobile`: Python and its Swift API. The source comes from the Git repository, and the
- *   compiled Python from its release. If that fails, one file of the release has both.
+ * - `python-mobile`: Python and its Swift API, from one file of python-mobile's release on GitHub.
  * - `python-packages`: the packages in the app's requirements.txt.
  *
  * Usage: node prepare-ios.js <folder of the app's package.json> [<folder for the files>]
@@ -30,9 +29,7 @@ const ARTIFACTS = 'build/ios/artifacts';
 const STAMP = 'version.json';
 
 async function prepareRuntime(target, { release, checkout } = settings) {
-  const stamp = JSON.stringify(
-    checkout ? { checkout } : { commit: release.commit, ...release.ios }
-  );
+  const stamp = JSON.stringify(checkout ? { checkout } : release.ios);
   const stampFile = path.join(target, STAMP);
   // A copy of the repository can change at any time.
   if (
@@ -43,24 +40,13 @@ async function prepareRuntime(target, { release, checkout } = settings) {
     return;
 
   const staging = `${target}.${process.pid}.partial`;
-  const restart = () => {
+  try {
     fs.rmSync(staging, { recursive: true, force: true });
     fs.mkdirSync(staging, { recursive: true });
-  };
-  try {
-    restart();
     if (checkout) {
       await fromCheckout(checkout, release, staging);
     } else {
-      try {
-        await fromGit(release, staging);
-      } catch (error) {
-        console.warn(
-          `${error.message}\nUsing the file of the release on GitHub instead.`
-        );
-        restart();
-        await fromRelease(release, staging);
-      }
+      await unpack(release, 'python-mobile-cocoapods.zip', staging);
     }
     fs.writeFileSync(path.join(staging, STAMP), stamp);
     fs.rmSync(target, { recursive: true, force: true });
@@ -68,29 +54,6 @@ async function prepareRuntime(target, { release, checkout } = settings) {
   } finally {
     fs.rmSync(staging, { recursive: true, force: true });
   }
-}
-
-async function fromGit(release, folder) {
-  console.log(
-    `Fetching python-mobile ${release.version} from ${release.repository}.git`
-  );
-  git(folder, 'init', '--quiet');
-  git(
-    folder,
-    'fetch',
-    '--quiet',
-    '--depth',
-    '1',
-    `${release.repository}.git`,
-    release.commit
-  );
-  git(folder, 'checkout', '--quiet', 'FETCH_HEAD', '--', ...SOURCES);
-  fs.rmSync(path.join(folder, '.git'), { recursive: true });
-  await unpack(release, 'Python.xcframework.zip', path.join(folder, ARTIFACTS));
-}
-
-async function fromRelease(release, folder) {
-  await unpack(release, 'python-mobile-cocoapods.zip', folder);
 }
 
 /** Uses the sources of a copy of the repository, and its compiled Python if it has one. */
@@ -120,20 +83,8 @@ async function unpack(release, name, folder) {
   run('/usr/bin/unzip', ['-q', archive, '-d', folder]);
 }
 
-function git(folder, ...args) {
-  // A Git hook sets variables that would make Git use the app's repository. And nobody can answer a
-  // question during a build.
-  const env = Object.fromEntries(
-    Object.entries(process.env).filter(
-      ([name]) => !/^GIT_(DIR|WORK_TREE|INDEX_FILE|PREFIX)$/.test(name)
-    )
-  );
-  run('git', args, { cwd: folder, env: { ...env, GIT_TERMINAL_PROMPT: '0' } });
-}
-
-function run(command, args, options = {}) {
+function run(command, args) {
   const { status, error, stderr } = spawnSync(command, args, {
-    ...options,
     encoding: 'utf8',
   });
   if (error || status !== 0) {

@@ -221,9 +221,9 @@ All are optional, and belong into the app's `package.json`:
 | | First | If that fails |
 | --- | --- | --- |
 | Android | Maven Central | the release on GitHub, for versions of python-mobile after 0.1.0 |
-| iOS | the Git repository, and the compiled Python from its release | one file of the release on GitHub that has both |
+| iOS | the release on GitHub | |
 
-`python-mobile.json` names the exact commit and checksums, and a file that doesn't match is refused.
+`python-mobile.json` names the version, and the checksums of the files for iOS. One that doesn't match is refused.
 
 On Android, Gradle asks GitHub only if Maven Central doesn't have the version. If your network can't reach Maven
 Central at all, put `pythonMobile.source=github` into `android/gradle.properties`.

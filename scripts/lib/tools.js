@@ -52,9 +52,9 @@ async function pythonMobile(args) {
   let source = ['--from', `python-mobile-tools==${release.version}`];
   const own = [];
   if (checkout) {
-    // Without the refresh, uv would not notice changes in the folder.
-    source = ['--from', path.join(checkout, 'tools')];
-    source.push('--refresh-package', 'python-mobile-tools');
+    // Editable, because uv would not notice changes in the folder otherwise.
+    const tools = path.join(checkout, 'tools');
+    source = ['--from', tools, '--with-editable', tools];
     const packages = path.join(checkout, 'build', 'packages');
     if (fs.existsSync(packages)) own.push('--wheels', packages);
   }

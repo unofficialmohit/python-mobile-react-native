@@ -1,91 +1,83 @@
 'use strict';
 
-const {
-  describe: describeRelease,
-  newest,
-  parseTags,
-  parseVersions,
-} = require('../update-python-mobile');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 
-const VERSIONS = `# comment
-[library]
-version = "1.2.0"
+const { update } = require('../update-python-mobile');
 
-[cpython]
-version = "3.15.4"
+const RELEASES = 'https://example.com/python-mobile/releases';
+const settings = {
+  release: {
+    version: '0.9.0',
+    repository: 'https://example.com/python-mobile',
+  },
+};
 
-[[bundled]]
-name = "certifi"
-version = "2026"
+let folder;
+let file;
 
-[uv]
-version = "0.14.0"
+beforeEach(() => {
+  folder = fs.mkdtempSync(path.join(os.tmpdir(), 'update-'));
+  file = path.join(folder, 'python-mobile.json');
+  jest.spyOn(console, 'log').mockImplementation(() => {});
+});
 
-[uv.files.macos-aarch64]
-url = "https://example.com/uv.whl"
-sha256 = "ab"
+afterEach(() => {
+  fs.rmSync(folder, { recursive: true });
+  jest.restoreAllMocks();
+});
 
-[artifacts]
-"Python.xcframework.zip" = "one"
-"python-mobile-cocoapods.zip" = "two"
-`;
-
-const POM = `<project>
-  <version>1.2.0</version>
-  <dependencies>
-    <dependency>
-      <groupId>org.example</groupId>
-      <artifactId>one</artifactId>
-      <version>1.0</version>
-      <scope>runtime</scope>
-    </dependency>
-  </dependencies>
-</project>`;
-
-test('reads what it needs from versions.toml and the POM', () => {
-  expect(
-    describeRelease('1.2.0', 'c0ffee', parseVersions(VERSIONS), POM)
-  ).toEqual({
-    version: '1.2.0',
-    commit: 'c0ffee',
-    repository: 'https://github.com/unofficialmohit/python-mobile',
-    python: '3.15.4',
-    pythonSeries: '3.15',
-    android: { dependencies: ['org.example:one:1.0'] },
-    ios: {
-      'Python.xcframework.zip': 'one',
-      'python-mobile-cocoapods.zip': 'two',
-    },
-    uv: {
-      version: '0.14.0',
-      files: {
-        'macos-aarch64': { url: 'https://example.com/uv.whl', sha256: 'ab' },
-      },
-    },
+/** A GitHub whose newest release is `latest`, and that has these files. */
+function github(latest, files = {}) {
+  jest.spyOn(global, 'fetch').mockImplementation(async (url) => {
+    if (url === `${RELEASES}/latest`)
+      return { ok: true, url: `${RELEASES}/${latest}` };
+    const text = files[url];
+    return text === undefined
+      ? { ok: false, status: 404 }
+      : { ok: true, url, text: async () => text };
   });
+}
+
+const described = (version) => `${JSON.stringify({ version }, null, 2)}\n`;
+
+test('moves to the newest release', async () => {
+  const text = described('0.10.0');
+  github('tag/0.10.0', { [`${RELEASES}/download/0.10.0/release.json`]: text });
+  await update([], settings, file);
+  expect(fs.readFileSync(file, 'utf8')).toBe(text);
+  expect(console.log).toHaveBeenCalledWith('0.10.0');
 });
 
-test('refuses a version that is not released yet, which has no checksums', () => {
-  const unreleased = VERSIONS.replace('"one"', '""');
-  expect(() =>
-    describeRelease('1.2.0', 'c0ffee', parseVersions(unreleased), POM)
-  ).toThrow('python-mobile 1.2.0 has no checksum for Python.xcframework.zip.');
+test('moves to the release that somebody asks for', async () => {
+  const text = described('0.9.1');
+  github('tag/0.10.0', { [`${RELEASES}/download/0.9.1/release.json`]: text });
+  await update(['0.9.1'], settings, file);
+  expect(fs.readFileSync(file, 'utf8')).toBe(text);
 });
 
-test('finds the commit of a tag, also of one with a message', () => {
-  const list = [
-    'aaa\trefs/tags/0.1.0',
-    'bbb\trefs/tags/0.2.0',
-    'ccc\trefs/tags/0.2.0^{}',
-    'ddd\trefs/tags/v9',
-    '',
-  ].join('\n');
-  expect([...parseTags(list)]).toEqual([
-    ['0.1.0', 'aaa'],
-    ['0.2.0', 'ccc'],
-  ]);
+test('does nothing if the newest release is in use already', async () => {
+  github('tag/0.9.0');
+  await update([], settings, file);
+  expect(fs.existsSync(file)).toBe(false);
+  expect(console.log).not.toHaveBeenCalled();
 });
 
-test('compares versions as numbers', () => {
-  expect(newest(['0.9.0', '0.10.0', '0.2.11'])).toBe('0.10.0');
+test('leaves the file alone if something is wrong', async () => {
+  const address = `${RELEASES}/download/0.10.0/release.json`;
+  github('tag/0.10.0');
+  await expect(update([], settings, file)).rejects.toThrow(
+    `${address} answered 404.`
+  );
+  github('tag/0.10.0', { [address]: described('0.11.0') });
+  await expect(update([], settings, file)).rejects.toThrow(
+    'describes another version'
+  );
+  // GitHub shows the list if there is no release.
+  github('');
+  await expect(update([], settings, file)).rejects.toThrow(
+    "isn't the page of a release"
+  );
+  expect(fs.existsSync(file)).toBe(false);
 });
