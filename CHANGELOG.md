@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.2
 
 - iOS apps can use the Swift Package Manager in place of CocoaPods, with React Native 0.88 or later.
 - For iOS, python-mobile comes only from its release on GitHub. The build doesn't need Git anymore.

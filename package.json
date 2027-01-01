@@ -1,6 +1,6 @@
 {
   "name": "python-mobile-react-native",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Run real CPython 3.15 inside React Native apps on Android and iOS, with packages from PyPI. New Architecture TurboModule.",
   "main": "./lib/module/index.js",
   "types": "./lib/typescript/src/index.d.ts",
