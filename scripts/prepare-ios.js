@@ -1,13 +1,15 @@
 'use strict';
 
 /**
- * Downloads what an iOS app needs, during `pod install`:
+ * Downloads what an iOS app needs, during `pod install` or `npx react-native spm`:
  *
- * - `ios/python-mobile`: Python and its Swift API. The source comes from the Git repository, and the
+ * - `python-mobile`: Python and its Swift API. The source comes from the Git repository, and the
  *   compiled Python from its release. If that fails, one file of the release has both.
- * - `ios/python-packages`: the packages in the app's requirements.txt.
+ * - `python-packages`: the packages in the app's requirements.txt.
  *
- * Usage: node prepare-ios.js <folder of the app's package.json>
+ * Usage: node prepare-ios.js <folder of the app's package.json> [<folder for the files>]
+ *
+ * Without the second folder they go into `ios` of this library, where the podspec expects them.
  */
 const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
@@ -173,10 +175,10 @@ async function preparePackages(target, app) {
 }
 
 if (require.main === module) {
-  main(async ([appDir]) => {
-    await prepareRuntime(path.join(IOS_DIR, 'python-mobile'));
+  main(async ([appDir, folder = IOS_DIR]) => {
+    await prepareRuntime(path.join(folder, 'python-mobile'));
     await preparePackages(
-      path.join(IOS_DIR, 'python-packages'),
+      path.join(folder, 'python-packages'),
       settings.appSettings(appDir)
     );
   });

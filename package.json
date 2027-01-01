@@ -128,6 +128,10 @@
       }
     }
   },
+  "swiftpmConfig": {
+    "name": "PythonMobileReactNative",
+    "autolinkingPlugin": "./scripts/spm-plugin.js"
+  },
   "prettier": {
     "quoteProps": "consistent",
     "singleQuote": true,

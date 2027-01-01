@@ -22,6 +22,9 @@ yarn example ios
 
 The self-test needs a release build of the example app. `.github/workflows/checks.yml` has the commands.
 
+The example app uses CocoaPods. To try it with the Swift Package Manager, run
+`npx react-native spm add --deintegrate` in `example/`. That changes its Xcode project, so don't commit the result.
+
 ## Where things are
 
 | Folder | Contents |
@@ -30,6 +33,7 @@ The self-test needs a release build of the example app. `.github/workflows/check
 | `python/` | The Python side of the bridge. It uses the same format as `codec.ts`, so change both |
 | `android/`, `ios/` | The native module, which only passes texts on |
 | `scripts/` | What runs during an app's build: downloads, Python packages |
+| `scripts/spm-plugin.js` | Adds the library to apps that use the Swift Package Manager. The podspec does it for CocoaPods |
 | `example/` | An app that tests everything on a device |
 | `python-mobile.json` | The version of python-mobile, with its commit and checksums. `yarn update-python-mobile` writes it |
 

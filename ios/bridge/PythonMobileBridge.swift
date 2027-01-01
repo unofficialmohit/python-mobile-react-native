@@ -1,8 +1,12 @@
 import Foundation
 
-/// What the Objective-C module needs from the Swift API of python-mobile, whose files are compiled together with this
-/// one.
-@objc public final class PythonMobileBridge: NSObject {
+#if SWIFT_PACKAGE
+  import PythonMobile
+#endif
+
+/// What the Objective-C module needs from the Swift API of python-mobile. With CocoaPods, its files are compiled
+/// together with this one.
+@objc(PythonMobileBridge) public final class PythonMobileBridge: NSObject {
   /// The file in the folder `python` of this library.
   private static let module = "python_mobile_react_native"
 

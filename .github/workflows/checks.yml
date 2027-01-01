@@ -69,6 +69,11 @@ jobs:
           script: node scripts/self-test.js android example/android/app/build/outputs/apk/release/app-release.apk
 
   ios:
+    strategy:
+      fail-fast: false
+      matrix:
+        packages: [cocoapods, spm]
+    name: ios (${{ matrix.packages }})
     runs-on: macos-latest
     timeout-minutes: 90
     steps:
@@ -83,12 +88,17 @@ jobs:
         with:
           ref: ${{ inputs.python-mobile-ref }}
           platform: ios
-      - run: pod install
+      - if: matrix.packages == 'cocoapods'
+        run: pod install
         working-directory: example/ios
+      # The example app is committed with CocoaPods, so this moves it to SwiftPM first
+      - if: matrix.packages == 'spm'
+        run: npx react-native spm add --deintegrate --yes
+        working-directory: example
       - name: Build the app
         run: >-
           xcodebuild build
-          -workspace PythonMobileExample.xcworkspace
+          ${{ matrix.packages == 'spm' && '-project PythonMobileExample.xcodeproj' || '-workspace PythonMobileExample.xcworkspace' }}
           -scheme PythonMobileExample
           -configuration Release
           -sdk iphonesimulator

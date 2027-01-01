@@ -1,7 +1,15 @@
 #import "RNPythonMobile.h"
 
+#if SWIFT_PACKAGE
+// Here the Swift files are a module, which Objective-C++ can't import. So this repeats their interface. CocoaPods uses
+// the generated one, and would refuse the calls below if the two were different.
+@interface PythonMobileBridge : NSObject
++ (void)startWithEnvironment:(NSDictionary<NSString *, NSString *> *)environment
+                  completion:(void (^)(NSError *error))completion;
++ (void)sendWithRequest:(NSString *)request completion:(void (^)(NSString *answer, NSError *error))completion;
+@end
 // Where Xcode puts it depends on whether the app uses `use_frameworks!`.
-#if __has_include(<PythonMobileReactNative/PythonMobileReactNative-Swift.h>)
+#elif __has_include(<PythonMobileReactNative/PythonMobileReactNative-Swift.h>)
 #import <PythonMobileReactNative/PythonMobileReactNative-Swift.h>
 #else
 #import "PythonMobileReactNative-Swift.h"

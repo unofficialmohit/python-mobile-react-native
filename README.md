@@ -30,18 +30,40 @@ npm install python-mobile-react-native
 npx pod-install   # for iOS
 ```
 
+If your app uses the [Swift Package Manager](#swift-package-manager) for iOS, run `npx react-native spm update` in
+place of `npx pod-install`, here and below.
+
 Then build the app as usual. The build downloads Python and everything else it needs, once per computer.
 
 | | |
 | --- | --- |
 | React Native | 0.80 or later with the New Architecture. Tested with 0.89 |
 | Android | 7 (API 24) or later, on 64-bit devices (`arm64-v8a`, `x86_64`) |
-| iOS | the oldest version that your React Native supports, on devices and simulators, with CocoaPods |
+| iOS | the oldest version that your React Native supports, on devices and simulators, with CocoaPods, or with the Swift Package Manager from React Native 0.88 |
 
 Python has no 32-bit version for Android. An app can still support such phones: there `Python.start` fails, and
 everything else works.
 
 Expo Go can't load native libraries. Use a development build.
+
+### Swift Package Manager
+
+React Native 0.88 and later can build an iOS app without CocoaPods. This library supports that, and has nothing to set
+up. To move an app from CocoaPods to it:
+
+```bash
+npx react-native spm add --deintegrate
+```
+
+From then on, open the `.xcodeproj` in place of the `.xcworkspace`. Run `npx react-native spm update`:
+
+- after every change of `requirements.txt`, `pylock.ios.toml` or `ios.minimumVersion`
+- after an update of this library
+- after you have cloned the app, because Git doesn't have the generated files
+
+If you forget it after a change of the packages or of this library, the build stops and names the command. Changes of
+your Python modules need only a new build. `npx react-native spm deinit` and then `npx pod-install` go back to
+CocoaPods.
 
 ## Add Python code
 

@@ -26,12 +26,12 @@ Pod::Spec.new do |s|
   s.source       = { :http => "https://registry.npmjs.org/python-mobile-react-native/-/python-mobile-react-native-#{s.version}.tgz" }
 
   s.swift_versions = ["6.0"]
-  s.source_files = "ios/*.{h,mm,swift}",
+  s.source_files = "ios/{bridge,module}/*.{h,mm,swift}",
                    "ios/python-mobile/native/CPythonRuntime/**/*.{h,c}",
                    "ios/python-mobile/ios/Sources/PythonMobile/**/*.swift"
   # Swift finds the C functions through this header. The other one is for C++, which Swift can't read.
   s.public_header_files = "ios/python-mobile/native/CPythonRuntime/include/*.h"
-  s.private_header_files = "ios/*.h"
+  s.private_header_files = "ios/module/*.h"
   s.vendored_frameworks = "ios/python-mobile/build/ios/artifacts/Python.xcframework",
                           "ios/python-packages/PythonPackages/Frameworks/*.xcframework"
 

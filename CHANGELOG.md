@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- iOS apps can use the Swift Package Manager in place of CocoaPods, with React Native 0.88 or later.
+
 ## 0.1.0
 
 First version, with python-mobile 0.1.0 and CPython 3.15.3.
