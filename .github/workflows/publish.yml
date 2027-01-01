@@ -1,9 +1,10 @@
-# Publishes to npm when a release is created on GitHub.
+# Publishes to npm when a release is created on GitHub. react-native.yml starts it by hand, on the tag of a release.
 name: Publish
 
 on:
   release:
     types: [published]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -22,7 +23,7 @@ jobs:
       - name: Compare the tag with the version in package.json
         run: test "$TAG" = "v$(node -p 'require("./package.json").version')"
         env:
-          TAG: ${{ github.event.release.tag_name }}
+          TAG: ${{ github.ref_name }}
       - run: yarn lint
       - run: yarn typecheck
       - run: yarn test

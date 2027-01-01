@@ -1,4 +1,5 @@
-# Everything that has to pass, for a change here (ci.yml) as well as for one in python-mobile (python-mobile.yml).
+# Everything that has to pass: for a change here (ci.yml), for one in python-mobile (python-mobile.yml), and for a new
+# version of React Native (react-native.yml).
 name: Checks
 
 on:
@@ -12,6 +13,10 @@ on:
         description: A release of python-mobile to move to first
         type: string
         default: ''
+      prepared:
+        description: Use the changes that this run has as `prepared`
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -27,6 +32,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           python-mobile-version: ${{ inputs.python-mobile-version }}
+          prepared: ${{ inputs.prepared }}
       - run: yarn lint
       - run: yarn typecheck
       - run: yarn test
@@ -42,6 +48,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           python-mobile-version: ${{ inputs.python-mobile-version }}
+          prepared: ${{ inputs.prepared }}
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
@@ -83,6 +90,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           python-mobile-version: ${{ inputs.python-mobile-version }}
+          prepared: ${{ inputs.prepared }}
       - uses: ./.github/actions/python-mobile
         if: inputs.python-mobile-ref != ''
         with:

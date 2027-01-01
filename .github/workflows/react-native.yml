@@ -1,0 +1,185 @@
+# Tests this library with every new version of React Native, and publishes its next patch version if that works.
+#
+# - `prepare` looks for a version that is newer than the one in package.json. Then it moves the repository to it and
+#   raises the patch version of this library.
+# - `checks` builds and tests the result on both platforms.
+# - `release` adds it to main, creates the release on GitHub, and starts publish.yml, the only workflow npm accepts.
+# - `report` opens an issue if something failed. While that is open, this version isn't tried again.
+name: React Native
+
+on:
+  schedule:
+    - cron: '41 */6 * * *'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: A version of React Native. Empty for the newest one, if it isn't in use already
+        default: ''
+      publish:
+        description: Publish it. Otherwise this is a rehearsal that only builds and tests
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: react-native
+
+jobs:
+  prepare:
+    if: github.repository == 'unofficialmohit/python-mobile-react-native'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: read
+    outputs:
+      react-native: ${{ steps.look.outputs.react-native }}
+      version: ${{ steps.change.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Look for a new version
+        id: look
+        env:
+          WANTED: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$WANTED
+          if [[ -z "$version" ]]; then
+            version=$(node scripts/update-react-native.js)
+          fi
+          if [[ -z "$version" ]]; then
+            echo "There is no newer version."
+          elif [[ -z "$WANTED" ]] && gh issue list --app github-actions --limit 500 --json title --jq '.[].title' \
+              | grep --fixed-strings "React Native $version:"; then
+            echo "::notice::React Native $version waits until this issue is closed."
+          else
+            echo "react-native=$version" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Move to it, and raise the patch version
+        id: change
+        if: steps.look.outputs.react-native != ''
+        env:
+          REACT_NATIVE: ${{ steps.look.outputs.react-native }}
+        run: |
+          corepack enable
+          version=$(node scripts/update-react-native.js "$REACT_NATIVE")
+          yarn install --no-immutable --mode=update-lockfile
+          git diff -- . ':!yarn.lock'
+          git diff --binary > prepared.patch
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - if: steps.change.outputs.version != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: prepared
+          path: prepared.patch
+          if-no-files-found: error
+
+  checks:
+    needs: prepare
+    if: needs.prepare.outputs.version != ''
+    uses: ./.github/workflows/checks.yml
+    with:
+      prepared: true
+
+  # Nothing before this job changes anything outside of the run
+  release:
+    needs: [prepare, checks]
+    if: github.event_name == 'schedule' || inputs.publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      actions: write
+      checks: read
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REACT_NATIVE: ${{ needs.prepare.outputs.react-native }}
+      VERSION: ${{ needs.prepare.outputs.version }}
+      TAG: v${{ needs.prepare.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: See whether main is still what was tested
+        id: main
+        run: |
+          if [[ "$(git ls-remote origin refs/heads/main | cut -f1)" == "$GITHUB_SHA" ]]; then
+            echo "same=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::main has changed during the tests, so the next look starts again."
+          fi
+      - if: steps.main.outputs.same == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: prepared
+          path: ${{ runner.temp }}
+      - name: Add it to main, together with the tag
+        if: steps.main.outputs.same == 'true'
+        run: |
+          gh auth setup-git
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git apply --index "$RUNNER_TEMP/prepared.patch"
+          git commit --quiet --message "Release $VERSION, tested with React Native $REACT_NATIVE"
+          git tag "$TAG"
+          git push --atomic origin HEAD:refs/heads/main "refs/tags/$TAG"
+      - name: Create the release on GitHub
+        if: steps.main.outputs.same == 'true'
+        run: |
+          awk -v heading="## $VERSION" '$0 == heading { found = 1; next } /^## / { found = 0 } found' CHANGELOG.md \
+            > "$RUNNER_TEMP/notes.md"
+          gh release create "$TAG" --verify-tag --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md" --generate-notes
+      # The release starts no workflow by itself, because this one has created it
+      - name: Publish on npm
+        if: steps.main.outputs.same == 'true'
+        run: |
+          gh workflow run publish.yml --ref "$TAG"
+          for _ in {1..20}; do
+            run=$(gh run list --workflow publish.yml --branch "$TAG" --limit 1 --json databaseId --jq '.[].databaseId')
+            [[ -n "$run" ]] && break
+            sleep 3
+          done
+          gh run watch "$run" --interval 15 --exit-status
+
+  # Nobody watches an automatic release, so its failure becomes an issue
+  report:
+    if: >-
+      always() && needs.prepare.outputs.version != ''
+      && (github.event_name == 'schedule' || inputs.publish)
+    needs: [prepare, checks, release]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      issues: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          REACT_NATIVE: ${{ needs.prepare.outputs.react-native }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          # a job that got no computer is "cancelled". Then there's nothing to repair, and retry.yml starts it again
+          failed=$(gh api --paginate "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID/jobs" --jq \
+            '.jobs[] | select(.conclusion == "failure") | "- [\(.name)](\(.html_url))"')
+          if [[ -z "$failed" ]]; then
+            echo "No job failed."
+            exit 0
+          fi
+          gh issue create --title "React Native $REACT_NATIVE: the release failed" --body "These jobs failed:
+
+          $failed
+
+          If \`release\` isn't among them, nothing was published. Repair the cause on main, and close this issue: then
+          the next look tries it again.
+
+          If it is, see whether main has version $VERSION already. Then only npm may lack it: start the workflow
+          Publish again, on the tag v$VERSION."

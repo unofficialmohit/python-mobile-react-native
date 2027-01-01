@@ -28,6 +28,7 @@
     "!android/build",
     "!scripts/self-test.js",
     "!scripts/update-python-mobile.js",
+    "!scripts/update-react-native.js",
     "!**/__tests__",
     "!**/__pycache__",
     "!**/.*"

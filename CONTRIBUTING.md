@@ -50,6 +50,22 @@ enough for Android, and iOS needs nothing if only Swift or C files have changed.
 export PYTHON_MOBILE_DIR=~/path/to/python-mobile
 ```
 
+## When React Native changes
+
+`.github/workflows/react-native.yml` looks for a new version every six hours, a day after it came out, because Yarn
+refuses newer packages. It moves this repository to that version, and builds and tests both platforms. If that works, it
+publishes the next patch version of this library, **with everything that is on `main`**. So keep work that isn't ready
+for a release on a branch.
+
+If something fails, it opens an issue. A new series such as 0.90 can need changes of the example app first: see the
+[Upgrade Helper](https://react-native-community.github.io/upgrade-helper/). Close the issue when they are on `main`, and
+the workflow tries again.
+
+To see whether a version works without publishing anything, choose Actions > React Native > Run workflow, and name it.
+
+GitHub turns off schedules in a repository that had no activity for 60 days. The page of the workflow under Actions has
+a button that turns it on again.
+
 ## Release
 
 1. Set the version in `package.json`, describe it in `CHANGELOG.md`, and push to `main`.
