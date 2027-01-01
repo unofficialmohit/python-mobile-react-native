@@ -5,6 +5,8 @@ into a folder, and call them from TypeScript. There is nothing to change in `and
 
 It is the React Native library for [python-mobile](https://github.com/unofficialmohit/python-mobile).
 
+**Documentation: [python-mobile.github.io/react-native](https://python-mobile.github.io/react-native/)**
+
 ```python
 # python/greetings.py
 def greet(name, excited=False):
