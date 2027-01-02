@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Python code learns when the app goes to the background and when it comes back, without React Native's `AppState`:
+  `on_pause` and `on_resume` in `python_mobile.lifecycle` call any function then. On an iPhone, a server needs this: iOS
+  closes its port when the phone is locked. The README shows how to run a server.
 - Fixed: on Android, `./gradlew assembleRelease` failed with "Direct local .aar file dependencies are not supported when
   building an AAR" if `sources` or `developerTools` was `false`. `./gradlew :app:assembleRelease` worked.
 

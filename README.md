@@ -191,10 +191,71 @@ try {
 }
 ```
 
+### Run a server
+
+Start it in a thread, so that other calls don't wait for it. On an iPhone it also needs a check: if the phone is locked
+while your app is in the background, iOS closes the server's port, and the server doesn't notice. So connect to the port
+whenever the app comes back. If that fails, start a new server with the same address and handler:
+
+```python
+# python/server.py
+import socket
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+from python_mobile.lifecycle import on_resume
+
+server = None
+
+
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(b"Hello from Python")
+
+
+def start(port=8000):
+    if server is None:
+        serve(("127.0.0.1", port), Handler)
+
+
+def serve(address, handler):
+    global server
+    server = ThreadingHTTPServer(address, handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+
+@on_resume
+def restart_if_closed():
+    if server is None:
+        return
+    try:
+        socket.create_connection(server.server_address, timeout=2).close()
+    except OSError:
+        server.shutdown()
+        server.server_close()
+        serve(server.server_address, server.RequestHandlerClass)
+```
+
+```ts
+await Python.call('server', 'start');
+```
+
+`on_resume` and `on_pause` call any function without arguments when the app comes back or goes to the background, on iOS
+and Android. The functions run one after another on a thread of their own, so they never block your interface, and don't
+wait for a call that is still running. An error in one goes to the system log and doesn't stop the others.
+You don't need React Native's `AppState` for this. [The website](https://python-mobile.github.io/guide/server) has more
+about both.
+
+**To test it,** install a release build and open it from the home screen. Lock the phone for a minute, unlock it and
+open the app again. The server must answer. Don't start the app from Xcode for this: while its debugger is attached, iOS
+keeps the app running.
+
 ### Good to know
 
 - **Threads:** Python runs on its own thread, so it never blocks your interface. Calls run one after another. Start a
-  server or another endless task in a `threading.Thread`, otherwise later calls wait for it.
+  [server](#run-a-server) or another endless task in a `threading.Thread`, otherwise later calls wait for it.
 - **Output:** `print` writes to the system log: logcat on Android, Console on a Mac for iOS.
 - **First start on Android:** it takes longer after every install or update, because Python's library is unpacked then.
 - **Not possible on a phone:** `subprocess` and `multiprocessing`, `tkinter`, and installing packages while the app
