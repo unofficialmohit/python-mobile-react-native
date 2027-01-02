@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
+
+With python-mobile 0.3.0.
 
 - Python code learns when the app goes to the background and when it comes back, without React Native's `AppState`:
   `on_pause` and `on_resume` in `python_mobile.lifecycle` call any function then. On an iPhone, a server needs this: iOS
