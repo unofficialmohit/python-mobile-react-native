@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: on Android, `./gradlew assembleRelease` failed with "Direct local .aar file dependencies are not supported when
+  building an AAR" if `sources` or `developerTools` was `false`. `./gradlew :app:assembleRelease` worked.
+
 ## 0.2.0
 
 With python-mobile 0.2.0.

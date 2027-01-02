@@ -59,7 +59,9 @@ jobs:
           ref: ${{ inputs.python-mobile-ref }}
           platform: android
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-      - run: ./gradlew :app:assembleRelease --console=plain -PreactNativeArchitectures=arm64-v8a,x86_64
+      # Of all modules, not only the app: Android has more rules for the AAR of a library. The example's settings leave
+      # out the sources and the developer tools, which changes what this library depends on.
+      - run: ./gradlew assembleRelease --console=plain -PreactNativeArchitectures=arm64-v8a,x86_64
         working-directory: example/android
       - name: Let the emulator use hardware acceleration
         run: |
