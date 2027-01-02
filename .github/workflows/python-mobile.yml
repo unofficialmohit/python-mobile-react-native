@@ -117,13 +117,22 @@ jobs:
           node-version-file: .nvmrc
           package-manager-cache: false
       - run: node scripts/update-python-mobile.js "$VERSION"
-      - name: Open a pull request
+      - name: Open a pull request, or update it
         run: |
           gh auth setup-git
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git switch --create "python-mobile-$VERSION"
-          git commit --quiet --message "Update python-mobile to $VERSION" python-mobile.json
-          git push origin "python-mobile-$VERSION"
-          gh pr create --base main --head "python-mobile-$VERSION" --title "Update python-mobile to $VERSION" \
-            --body "Android and iOS were built and tested with this version. Result: **$RESULT**, see $RUN"
+          branch="python-mobile-$VERSION"
+          body="Android and iOS were built and tested with this version. Result: **$RESULT**, see $RUN"
+          # Both exist already if this run is repeated. Then only the result is new.
+          if ! git ls-remote --exit-code origin "refs/heads/$branch" > /dev/null; then
+            git switch --create "$branch"
+            git commit --quiet --message "Update python-mobile to $VERSION" python-mobile.json
+            git push origin "$branch"
+          fi
+          number=$(gh pr list --head "$branch" --state all --json number --jq '.[0].number // empty')
+          if [[ -n "$number" ]]; then
+            gh api --silent --method PATCH "repos/$GITHUB_REPOSITORY/pulls/$number" --raw-field body="$body"
+          else
+            gh pr create --base main --head "$branch" --title "Update python-mobile to $VERSION" --body "$body"
+          fi
