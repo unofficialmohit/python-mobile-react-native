@@ -72,7 +72,7 @@ async function pythonMobile(args) {
   if (error) throw error;
   if (status !== 0)
     throw new Error(
-      'The Python packages could not be added, see the message above.'
+      `\`python-mobile ${args[0]}\` failed, see the message above.`
     );
 }
 

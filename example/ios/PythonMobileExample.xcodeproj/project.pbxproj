@@ -252,7 +252,7 @@
 			name = "[CP-User] [python-mobile] Copy Python modules";
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "#!/bin/sh\n# Build phase of the app. Copies its Python modules into it, together with the one of this library.\n# The podspec sets the variables.\nset -e\n\ntarget=\"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/python\"\nmkdir -p \"$target\"\n\nif [ -d \"$PYTHON_MOBILE_PROJECT_DIR\" ]; then\n  # The same rules as in android/build.gradle.\n  rsync -a --delete --delete-excluded \\\n    --exclude '.*' --exclude '__pycache__' --exclude '*.pyc' \\\n    --exclude '/requirements*.txt' --exclude '/pylock*.toml' \\\n    \"$PYTHON_MOBILE_PROJECT_DIR/\" \"$target/\"\nfi\ncp \"$PYTHON_MOBILE_PACKAGE_DIR/python/python_mobile_react_native.py\" \"$target/\"\n";
+			shellScript = "#!/bin/sh\n# Build phase of the app. Copies its Python modules into it, together with the one of this library.\n# The podspec sets the variables.\nset -e\n\ntarget=\"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/python\"\nmkdir -p \"$target\"\n\nif [ -d \"$PYTHON_MOBILE_PROJECT_DIR\" ]; then\n  # The same rules as in CopyPythonModules.kt of python-mobile, which does this for Android.\n  rsync -a --delete --delete-excluded \\\n    --exclude '.*' --exclude '__pycache__' --exclude '*.pyc' \\\n    --exclude '/requirements*.txt' --exclude '/pylock*.toml' \\\n    \"$PYTHON_MOBILE_PROJECT_DIR/\" \"$target/\"\nfi\ncp \"$PYTHON_MOBILE_PACKAGE_DIR/python/python_mobile_react_native.py\" \"$target/\"\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 

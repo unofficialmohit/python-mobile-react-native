@@ -185,6 +185,28 @@ describe('the build phase', () => {
     expect(build(script()).output).toContain('pylock.ios.toml has changed');
   });
 
+  it('stops if the settings were added in a file', () => {
+    write(path.join(projectRoot, 'python-mobile.config.js'), '');
+    expect(build(script()).output).toMatch(
+      /^error: .*python-mobile\.config\.js has changed/
+    );
+  });
+
+  // plutil, which reads package.json there, exists only on a Mac.
+  const onMac = process.platform === 'darwin' ? it : it.skip;
+  onMac('stops only if the settings for Python in package.json changed', () => {
+    const file = path.join(projectRoot, 'package.json');
+    const change = (content) => write(file, JSON.stringify(content));
+    change({ 'name': 'app', 'python-mobile': { sources: false } });
+    write(path.join(generated, 'prepared/package.json'), fs.readFileSync(file));
+    change({ 'python-mobile': { sources: false }, 'version': '2.0.0' });
+    expect(build(script())).toEqual({ status: 0, output: '' });
+    change({ 'python-mobile': { sources: true } });
+    expect(build(script()).output).toMatch(
+      /^error: `python-mobile` in .*package\.json has changed/
+    );
+  });
+
   it("explains that it can't run in the sandbox", () => {
     const { status, output } = build(script(), {
       ENABLE_USER_SCRIPT_SANDBOXING: 'YES',

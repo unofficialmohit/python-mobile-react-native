@@ -59,7 +59,7 @@ npx react-native spm add --deintegrate
 
 From then on, open the `.xcodeproj` in place of the `.xcworkspace`. Run `npx react-native spm update`:
 
-- after every change of `requirements.txt`, `pylock.ios.toml` or `ios.minimumVersion`
+- after every change of `requirements.txt`, `pylock.ios.toml` or the [settings](#settings)
 - after an update of this library
 - after you have cloned the app, because Git doesn't have the generated files
 
@@ -202,27 +202,55 @@ try {
 
 ## Settings
 
-All are optional, and belong into the app's `package.json`:
+All are optional. Put them into a file `python-mobile.config.ts` next to your app's `package.json`. Your editor then
+completes them, and marks mistakes:
 
-```json
-{
-  "python-mobile": {
-    "projectDir": "python",
-    "ios": { "minimumVersion": "17.0" }
-  }
-}
+```ts
+import { defineConfig } from 'python-mobile-react-native/config';
+
+export default defineConfig({
+  exclude: ['**/tests', 'twisted/conch/ssh'],
+  sources: false,
+  developerTools: false,
+  ios: { minimumVersion: '17.0' },
+});
 ```
 
 | | |
 | --- | --- |
-| `projectDir` | The folder with your Python code |
+| `projectDir` | The folder with your Python code. By default `python` |
+| `exclude` | Files and folders of the Python packages to leave out. `*` stands for any part of a name, `**` for any folders. Compiled modules that match go too, and a pattern that matches nothing gives a warning |
+| `sources` | `false` leaves out the `.py` files of Python's library and of the packages. Python runs the compiled `.pyc` files next to them anyway. Error messages then name file and line, but don't show the line itself |
+| `developerTools` | `false` leaves out `pdb`, `profiling`, `unittest` and other parts of Python's library for developers. `doctest` and `cProfile` need them |
 | `ios.minimumVersion` | For packages that need a newer iOS, such as numpy. The build says which. Your app then has to need it too |
+
+After a change, build the app again for Android, and run `npx pod-install` for iOS, or `npx react-native spm update`
+with the Swift Package Manager.
+
+The file needs Node.js 22.18 or later. With an older one, write it in JavaScript as `python-mobile.config.js`. The
+settings can also be in the app's `package.json`, without any file:
+
+```json
+{
+  "python-mobile": {
+    "exclude": ["**/tests"],
+    "sources": false
+  }
+}
+```
+
+### Make the app smaller
+
+`exclude`, `sources` and `developerTools` leave out what most apps never use. Without them, everything stays in. With
+Scrapy and its 47 packages, an app takes about 40 % less on the phone. The
+[documentation](https://python-mobile.github.io/guide/app-size) has all numbers. Test your app afterwards: a module
+that is missing shows up only when your code imports it.
 
 ## Where the files come from
 
 | | First | If that fails |
 | --- | --- | --- |
-| Android | Maven Central | the release on GitHub, for versions of python-mobile after 0.1.0 |
+| Android | Maven Central | the release on GitHub |
 | iOS | the release on GitHub | |
 
 `python-mobile.json` names the version, and the checksums of the files for iOS. One that doesn't match is refused.

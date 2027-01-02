@@ -1,34 +1,71 @@
 import groovy.json.JsonSlurper
-import javax.inject.Inject
-import org.gradle.process.ExecOperations
 
-def packageDir = projectDir.parentFile
+buildscript {
+  def release = new JsonSlurper().parse(new File(projectDir.parentFile, "python-mobile.json"))
+  // A copy of the repository python-mobile to use instead of the release, to test its changes.
+  def checkout = System.getenv("PYTHON_MOBILE_DIR")
+  def version = release.version
+  if (checkout) {
+    def values = new Properties()
+    new File(checkout, "android/gradle.properties").withInputStream { values.load(it) }
+    version = values["libraryVersion"]
+  }
+
+  // python-mobile comes from Maven Central, which React Native adds to every project. If a version isn't
+  // there, Gradle continues with the release on GitHub. `pythonMobile.source=github` in gradle.properties
+  // uses only that one, for networks that can't reach Maven Central.
+  def onlyGitHub = findProperty("pythonMobile.source") == "github"
+  def releases = findProperty("pythonMobile.releases") ?: "${release.repository}/releases/download"
+  ext.addPythonMobile = { repositories ->
+    def gitHub = {
+      repositories.ivy {
+        name = "pythonMobileReleases"
+        url = uri(releases)
+        patternLayout { artifact("[revision]/[artifact]-[revision].[ext]") }
+        metadataSources { gradleMetadata() }
+        content { includeGroup("io.github.unofficialmohit") }
+      }
+    }
+    if (checkout || onlyGitHub) {
+      repositories.exclusiveContent {
+        forRepository(checkout ? { repositories.maven { url = uri(new File(checkout, "build/maven")) } } : gitHub)
+        filter { includeGroup("io.github.unofficialmohit") }
+      }
+    } else {
+      gitHub()
+    }
+  }
+
+  repositories { mavenCentral() }
+  addPythonMobile(repositories)
+  dependencies { classpath "io.github.unofficialmohit:python-mobile-gradle-plugin:$version" }
+}
+
 def appDir = rootProject.projectDir.parentFile
-def appPackageJson = new File(appDir, "package.json")
-def appConfig = appPackageJson.exists() ? (new JsonSlurper().parse(appPackageJson)["python-mobile"] ?: [:]) : [:]
+// The same script reads the settings for iOS, and explains what is wrong with them.
+def readSettings = providers.exec {
+  commandLine(System.getenv("NODE_BINARY") ?: "node",
+    new File(projectDir.parentFile, "scripts/app-settings.js").path, appDir.path)
+  ignoreExitValue = true
+}
+if (readSettings.result.get().exitValue != 0) {
+  throw new GradleException(readSettings.standardError.asText.get().trim())
+}
+def settings = new JsonSlurper().parseText(readSettings.standardOutput.asText.get().readLines().last())
 // The app's Python modules, and the list of the packages that they need.
-def modulesDir = appDir.toPath().resolve(appConfig.projectDir ?: "python").toFile()
+def modulesDir = new File(settings.projectDir)
 def requirementsFile = new File(modulesDir, "requirements.txt")
-
-def release = new JsonSlurper().parse(new File(packageDir, "python-mobile.json"))
-// A copy of the repository python-mobile to use instead of the release, to test its changes.
-def checkout = System.getenv("PYTHON_MOBILE_DIR")
 
 def getExtOrDefault = { name, defaultValue ->
   rootProject.ext.has(name) ? rootProject.ext.get(name) : defaultValue
 }
-
-// Python has no 32-bit version for Android. On such a phone the app works, but `Python.start` fails.
-def supportedAbis = ["arm64-v8a", "x86_64"]
-def requestedAbis = (findProperty("reactNativeArchitectures") ?: supportedAbis.join(","))
-  .split(",").collect { it.trim() }
-def abis = supportedAbis.findAll { requestedAbis.contains(it) }
 
 apply plugin: "com.android.library"
 if (project.extensions.findByName("kotlin") == null) {
   apply plugin: "org.jetbrains.kotlin.android"
 }
 apply plugin: "com.facebook.react"
+apply plugin: "io.github.unofficialmohit.python-mobile"
 
 android {
   namespace "io.github.unofficialmohit.pythonmobile.reactnative"
@@ -39,193 +76,32 @@ android {
   }
 }
 
-// python-mobile comes from Maven Central, which React Native adds to every project. If a version isn't
-// there, Gradle continues with the release on GitHub. `pythonMobile.source=github` in gradle.properties
-// uses only that one, for networks that can't reach Maven Central.
-def onlyGitHub = findProperty("pythonMobile.source") == "github"
-rootProject.allprojects {
-  repositories {
-    def releases = {
-      ivy {
-        name = "pythonMobileReleases"
-        url = uri(findProperty("pythonMobile.releases") ?: "${release.repository}/releases/download")
-        patternLayout { artifact("[revision]/[module]-[revision].[ext]") }
-        metadataSources { artifact() }
-        content { includeModule("io.github.unofficialmohit", "python-mobile") }
-      }
-    }
-    if (checkout) {
-      exclusiveContent {
-        forRepository { maven { url = uri(new File(checkout, "build/maven")) } }
-        filter { includeGroup("io.github.unofficialmohit") }
-      }
-    } else if (onlyGitHub) {
-      exclusiveContent {
-        forRepository(releases)
-        filter { includeModule("io.github.unofficialmohit", "python-mobile") }
-      }
-    } else {
-      releases()
-    }
-  }
-}
-
-def versionOfCheckout = {
-  def values = new Properties()
-  new File(checkout, "android/gradle.properties").withInputStream { values.load(it) }
-  values["libraryVersion"]
-}
+rootProject.allprojects { addPythonMobile(repositories) }
 
 dependencies {
   implementation "com.facebook.react:react-android"
-  if (checkout) {
-    implementation "io.github.unofficialmohit:python-mobile:${versionOfCheckout()}"
-  } else {
-    // Only this file, and what it needs from python-mobile.json, because a release on GitHub can't say that.
-    implementation "io.github.unofficialmohit:python-mobile:${release.version}@aar"
-    release.android.dependencies.each { implementation it }
-  }
 }
 
-/** Copies the app's Python modules, and the one of this library, to where python-mobile looks for them. */
-abstract class CopyPythonModulesTask extends DefaultTask {
-  @Inject
-  abstract FileSystemOperations getFiles()
-
-  @InputFiles
-  @PathSensitive(PathSensitivity.RELATIVE)
-  abstract ConfigurableFileCollection getModules()
-
-  @InputFile
-  @PathSensitive(PathSensitivity.NAME_ONLY)
-  abstract RegularFileProperty getBridge()
-
-  @OutputDirectory
-  abstract DirectoryProperty getAssetsDirectory()
-
-  @TaskAction
-  void run() {
-    modules.asFileTree.visit { file ->
-      if (file.directory && file.name.startsWith("_")) {
-        throw new GradleException(
-          "Android leaves out folders whose name starts with _, so rename this one of your Python modules: ${file.path}")
-      }
-    }
-    files.sync {
-      from(modules)
-      from(bridge)
-      into(assetsDirectory.dir("python"))
-    }
-  }
+pythonMobile {
+  allowLibrary = true
+  if (requirementsFile.exists()) requirements = requirementsFile
+  lockFile = new File(modulesDir, "pylock.android.toml")
+  // The app's modules, and the one of this library.
+  modules.from(modulesDir, new File(projectDir.parentFile, "python/python_mobile_react_native.py"))
+  // Python has no 32-bit version for Android. On such a phone the app works, but `Python.start` fails.
+  def requested = findProperty("reactNativeArchitectures")
+  if (requested) abis = requested.split(",")*.trim().intersect(["arm64-v8a", "x86_64"])
+  exclude = settings.exclude
+  sources = settings.sources
+  developerTools = settings.developerTools
 }
 
-/** Runs a command of python-mobile's tools. */
-abstract class PythonMobileToolsTask extends DefaultTask {
-  @Inject
-  abstract ExecOperations getExecOperations()
-
-  @Input
-  abstract Property<String> getNodeBinary()
-
-  @Internal
-  abstract RegularFileProperty getScript()
-
-  /** Decides about the version of the tools. */
-  @InputFile
-  @PathSensitive(PathSensitivity.NONE)
-  abstract RegularFileProperty getReleaseFile()
-
-  protected void pythonMobile(List<String> arguments) {
-    execOperations.exec { spec ->
-      spec.commandLine([nodeBinary.get(), script.get().asFile.path] + arguments)
-    }
-  }
-}
-
-/** Chooses the exact versions of the Python packages. Those in the lock file stay as long as they fit. */
-abstract class LockPythonPackagesTask extends PythonMobileToolsTask {
-  @Internal
-  abstract RegularFileProperty getRequirements()
-
-  /** All text files next to it, because one can include others. */
-  @InputFiles
-  @PathSensitive(PathSensitivity.NAME_ONLY)
-  abstract ConfigurableFileCollection getRequirementFiles()
-
-  @OutputFile
-  abstract RegularFileProperty getLockFile()
-
-  @TaskAction
-  void run() {
-    pythonMobile(["android-lock", requirements.get().asFile.path, lockFile.get().asFile.path])
-  }
-}
-
-/** Downloads the Python packages and sorts their files into native libraries and assets. */
-abstract class PreparePythonPackagesTask extends PythonMobileToolsTask {
-  @InputFile
-  @PathSensitive(PathSensitivity.NONE)
-  abstract RegularFileProperty getLockFile()
-
-  @Input
-  abstract ListProperty<String> getAbis()
-
-  @Input
-  abstract Property<Integer> getMinSdk()
-
-  @OutputDirectory
-  abstract DirectoryProperty getAssetsDirectory()
-
-  @OutputDirectory
-  abstract DirectoryProperty getJniLibsDirectory()
-
-  @TaskAction
-  void run() {
-    def folders = [jniLibsDirectory, assetsDirectory].collect { it.get().asFile }
-    folders.each { it.deleteDir(); it.mkdirs() }
-    pythonMobile(
-      ["android-package", lockFile.get().asFile.path] +
-        ["--libraries", folders[0].path, "--assets", folders[1].path] +
-        ["--min-sdk", minSdk.get().toString()] +
-        abis.get().collectMany { ["--abi", it] })
-  }
-}
-
-tasks.withType(PythonMobileToolsTask).configureEach {
-  group = "python-mobile"
-  nodeBinary.set(System.getenv("NODE_BINARY") ?: "node")
-  script.set(new File(packageDir, "scripts/python-mobile-tools.js"))
-  releaseFile.set(new File(packageDir, "python-mobile.json"))
-}
-
-def lockPythonPackages = tasks.register("lockPythonPackages", LockPythonPackagesTask) {
-  description = "Chooses the exact versions of the Python packages and writes them to pylock.android.toml."
-  requirements.set(requirementsFile)
-  requirementFiles.from(fileTree(modulesDir) { include "**/*.txt" })
-  lockFile.set(new File(modulesDir, "pylock.android.toml"))
-}
-
-androidComponents {
-  onVariants(selector().all()) { variant ->
-    def name = variant.name.capitalize()
-    def copyModules = tasks.register("copy${name}PythonModules", CopyPythonModulesTask) {
-      // The same rules as in scripts/ios-copy-modules.sh.
-      modules.from(fileTree(modulesDir) {
-        exclude "**/.*", "**/.*/**", "**/__pycache__/**", "**/*.pyc", "requirements*.txt", "pylock*.toml"
-      })
-      bridge.set(new File(packageDir, "python/python_mobile_react_native.py"))
-    }
-    variant.sources.assets?.addGeneratedSourceDirectory(copyModules) { it.assetsDirectory }
-
-    if (requirementsFile.exists() && !abis.isEmpty()) {
-      def preparePackages = tasks.register("prepare${name}PythonPackages", PreparePythonPackagesTask) {
-        description = "Downloads the Python packages and arranges them for the APK."
-        lockFile.set(lockPythonPackages.flatMap { it.lockFile })
-        it.abis.set(abis)
-        minSdk.set(variant.minSdk.apiLevel)
-      }
-      variant.sources.assets?.addGeneratedSourceDirectory(preparePackages) { it.assetsDirectory }
-      variant.sources.jniLibs?.addGeneratedSourceDirectory(preparePackages) { it.jniLibsDirectory }
-    }
+// The tools and the packages that belong to the copy of python-mobile.
+def checkout = System.getenv("PYTHON_MOBILE_DIR")
+if (checkout) {
+  tasks.withType(io.github.unofficialmohit.pythonmobile.gradle.PythonMobileTask).configureEach {
+    localTools = fileTree(new File(checkout, "build/tools")) { include "*.whl" }.singleFile
+    def packages = new File(checkout, "build/packages")
+    if (packages.exists()) localPackages = packages
   }
 }

@@ -28,8 +28,16 @@ const SOURCES = [
 const ARTIFACTS = 'build/ios/artifacts';
 const STAMP = 'version.json';
 
-async function prepareRuntime(target, { release, checkout } = settings) {
-  const stamp = JSON.stringify(checkout ? { checkout } : release.ios);
+async function prepareRuntime(target, app, { release, checkout } = settings) {
+  const leaveOut = [
+    ...(app.sources ? [] : ['--no-sources']),
+    ...(app.developerTools ? [] : ['--no-developer-tools']),
+  ];
+  const stamp = JSON.stringify(
+    checkout
+      ? { checkout }
+      : { ...release.ios, ...(leaveOut.length > 0 && { leaveOut }) }
+  );
   const stampFile = path.join(target, STAMP);
   // A copy of the repository can change at any time.
   if (
@@ -47,6 +55,10 @@ async function prepareRuntime(target, { release, checkout } = settings) {
       await fromCheckout(checkout, release, staging);
     } else {
       await unpack(release, 'python-mobile-cocoapods.zip', staging);
+    }
+    if (leaveOut.length > 0) {
+      const python = path.join(staging, ARTIFACTS, 'Python.xcframework');
+      await pythonMobile(['slim-python', python, ...leaveOut]);
     }
     fs.writeFileSync(path.join(staging, STAMP), stamp);
     fs.rmSync(target, { recursive: true, force: true });
@@ -105,33 +117,28 @@ async function preparePackages(target, app) {
     fs.rmSync(target, { recursive: true, force: true });
     return;
   }
-  const output = path.join(target, 'PythonPackages');
-  const lock = path.join(output, 'pylock.toml');
-  const appLock = path.join(app.projectDir, 'pylock.ios.toml');
-  fs.mkdirSync(output, { recursive: true });
-  // Relative, because the tools can't read a path with spaces, which a folder above the app may have.
-  const relative = path.relative(
-    fs.realpathSync(target),
-    fs.realpathSync(app.requirements)
-  );
-  fs.writeFileSync(path.join(target, 'requirements.txt'), `-r ${relative}\n`);
-  if (fs.existsSync(appLock)) {
-    fs.copyFileSync(appLock, lock);
-  } else {
-    fs.rmSync(lock, { force: true });
-  }
+  const places = [
+    ...['--output', target],
+    ...['--lock-file', path.join(app.projectDir, 'pylock.ios.toml')],
+  ];
   const minimum = app.minimumIos ? ['--ios', app.minimumIos] : [];
-  await pythonMobile(['sync', target, ...minimum]);
-  fs.copyFileSync(lock, appLock);
+  const selection = [
+    ...app.exclude.map((pattern) => `--exclude=${pattern}`),
+    ...(app.sources ? [] : ['--no-sources']),
+  ];
+  await pythonMobile([
+    ...['sync', app.projectDir],
+    ...places,
+    ...minimum,
+    ...selection,
+  ]);
 }
 
 if (require.main === module) {
   main(async ([appDir, folder = IOS_DIR]) => {
-    await prepareRuntime(path.join(folder, 'python-mobile'));
-    await preparePackages(
-      path.join(folder, 'python-packages'),
-      settings.appSettings(appDir)
-    );
+    const app = settings.appSettings(appDir);
+    await prepareRuntime(path.join(folder, 'python-mobile'), app);
+    await preparePackages(path.join(folder, 'python-packages'), app);
   });
 }
 

@@ -7,7 +7,7 @@ target="$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/python"
 mkdir -p "$target"
 
 if [ -d "$PYTHON_MOBILE_PROJECT_DIR" ]; then
-  # The same rules as in android/build.gradle.
+  # The same rules as in CopyPythonModules.kt of python-mobile, which does this for Android.
   rsync -a --delete --delete-excluded \
     --exclude '.*' --exclude '__pycache__' --exclude '*.pyc' \
     --exclude '/requirements*.txt' --exclude '/pylock*.toml' \

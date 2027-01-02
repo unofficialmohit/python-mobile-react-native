@@ -3,7 +3,8 @@
     "rootDir": ".",
     "types": ["jest", "node"],
     "paths": {
-      "python-mobile-react-native": ["./src/index"]
+      "python-mobile-react-native": ["./src/index"],
+      "python-mobile-react-native/config": ["./config"]
     },
     "allowUnreachableCode": false,
     "allowUnusedLabels": false,

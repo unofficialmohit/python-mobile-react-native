@@ -32,7 +32,8 @@ The example app uses CocoaPods. To try it with the Swift Package Manager, run
 | `src/` | The TypeScript API. `codec.ts` converts values |
 | `python/` | The Python side of the bridge. It uses the same format as `codec.ts`, so change both |
 | `android/`, `ios/` | The native module, which only passes texts on |
-| `scripts/` | What runs during an app's build: downloads, Python packages |
+| `scripts/` | What runs during an app's build: settings, downloads, Python packages |
+| `config.d.ts` | The types of the settings. `scripts/lib/settings.js` reads and checks them |
 | `scripts/spm-plugin.js` | Adds the library to apps that use the Swift Package Manager. The podspec does it for CocoaPods |
 | `example/` | An app that tests everything on a device |
 | `python-mobile.json` | The version of python-mobile, with its checksums. `yarn update-python-mobile` writes it |

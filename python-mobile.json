@@ -1,5 +1,5 @@
 {
-  "version": "0.1.0",
+  "version": "0.2.0",
   "repository": "https://github.com/unofficialmohit/python-mobile",
   "python": "3.15.3",
   "pythonSeries": "3.15",
@@ -10,8 +10,8 @@
     ]
   },
   "ios": {
-    "Python.xcframework.zip": "596c46d015bf2531d66e8396ca611108f24997d5a2c983af76c25a52bd1f3e7b",
-    "python-mobile-cocoapods.zip": "8f3643eaa8e985ec71ced076dd8b6d4f7c063059b2950493f2d48becc23dec48"
+    "Python.xcframework.zip": "95a9e7b4705db12cdce4ac71f5321e5987c72923e8839fc1bf1dec510c97e744",
+    "python-mobile-cocoapods.zip": "ea0d31e1149c14d57fe0ec93cae428e1ba0dce68ba7f744c79939f7bd61c4acf"
   },
   "uv": {
     "version": "0.14.0",

@@ -1,4 +1,5 @@
 require "json"
+require "open3"
 require "pathname"
 
 package = JSON.parse(File.read(File.join(__dir__, "package.json")))
@@ -6,11 +7,13 @@ package = JSON.parse(File.read(File.join(__dir__, "package.json")))
 ios_dir = Pathname.new(Pod::Config.instance.installation_root.to_s).realpath
 # The folder of the app's package.json, normally the one above `ios`.
 app_dir = ios_dir.ascend.find { |folder| folder.join("package.json").file? } || ios_dir.parent
-app_settings = app_dir.join("package.json").file? ? JSON.parse(app_dir.join("package.json").read)["python-mobile"] || {} : {}
-modules_dir = app_dir.join(app_settings["projectDir"] || "python")
+node = ENV["NODE_BINARY"] || "node"
+settings, problem, status = Open3.capture3(node, File.join(__dir__, "scripts", "app-settings.js"), app_dir.to_s)
+raise "python-mobile-react-native: #{problem.strip}" unless status.success?
+modules_dir = Pathname.new(JSON.parse(settings.lines.last)["projectDir"])
 
 # CocoaPods doesn't run `prepare_command` for local pods, and the files have to exist when it looks for them.
-unless system(ENV["NODE_BINARY"] || "node", File.join(__dir__, "scripts", "prepare-ios.js"), app_dir.to_s)
+unless system(node, File.join(__dir__, "scripts", "prepare-ios.js"), app_dir.to_s)
   raise "python-mobile-react-native: Python for iOS could not be prepared, see the messages above."
 end
 

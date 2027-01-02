@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.2.0
+
+With python-mobile 0.2.0.
+
+- Three new settings make an app smaller, on Android and iOS. Without them, everything stays in as before.
+  - `exclude` leaves out files and folders of the Python packages, such as `**/tests`.
+  - `sources: false` leaves out the `.py` files and keeps the compiled ones, which are all that Python needs.
+  - `developerTools: false` leaves out the parts of Python's library for developers, such as `pdb` and `unittest`.
+- Settings can be in TypeScript: `python-mobile.config.ts` with `defineConfig`. `package.json` still works.
+- A misspelt setting stops the build with a message. Before, it was ignored.
+- The first start after an install or update is about twice as fast on Android.
+- Fixed: on Android, an app could fail with `ModuleNotFoundError` at every start after an update, if Android had
+  stopped it while it deleted the files of an older version.
+- With the Swift Package Manager, the build also notices when the settings have changed.
+- The Android part uses python-mobile's Gradle plugin, which needs no changes in your app.
+
 ## 0.1.2
 
 - iOS apps can use the Swift Package Manager in place of CocoaPods, with React Native 0.88 or later.
